@@ -10,6 +10,9 @@ import re
 from urllib.parse import parse_qs
 
 
+MAX_REQUEST_BYTES = 2 * 1024 * 1024
+MAX_BLOB_BYTES = 16 * 1024 * 1024
+
 IDENTITY_KEYS = frozenset({
     "apecid",
     "apnonce",
@@ -179,6 +182,8 @@ def main() -> None:
     args = parser.parse_args()
 
     try:
+        if args.request.stat().st_size > MAX_REQUEST_BYTES:
+            raise ValueError("Request file exceeds the safety size limit")
         request = decode_payload(args.request.read_bytes())
 
         report = {
@@ -187,6 +192,8 @@ def main() -> None:
         }
 
         if args.blob:
+            if args.blob.stat().st_size > MAX_BLOB_BYTES:
+                raise ValueError("SHSH2 file exceeds the safety size limit")
             blob = plistlib.loads(args.blob.read_bytes())
 
             if not isinstance(blob, dict):
