@@ -73,6 +73,11 @@ class AnalyzerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             analyzer.decode_payload(b"REQUEST_STRING=%GG")
 
+    def test_multiple_payload_parameter_names_are_rejected(self):
+        body = b"REQUEST_STRING=one&request=two"
+        with self.assertRaises(ValueError):
+            analyzer.decode_payload(body)
+
 
 if __name__ == "__main__":
     unittest.main()
