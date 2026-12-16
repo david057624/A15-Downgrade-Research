@@ -21,11 +21,18 @@ Research into restore feasibility for Apple A15 devices, initially iPhone 13 min
 - [Research log](docs/RESEARCH.md)
 - [Safety rules](SAFETY.md)
 - [Read-only SHSH2 inspector](tools/shsh_inspect.py)
+- [Local TSS protocol lab](tss-lab/README.md)
+- [A15 trust-chain research](docs/TRUST-CHAIN.md)
 
 ## Run the inspector
 ```bash
 python tools/shsh_inspect.py path/to/blob.shsh2
 ```
 The tool reads a local plist only. It does not contact Apple or perform restores, and it deliberately hides ECID, nonce and generator values.
+
+## Run the local TSS lab
+See [tss-lab/README.md](tss-lab/README.md) for Windows and Fedora instructions. The lab binds only to localhost, accepts test requests, redacts common identifiers, and returns an explicitly non-authoritative test response. It cannot authorize an iPhone restore or sign an IPSW.
+
+Run the educational trust-chain demo with `python tss-lab/trust_demo.py`. It illustrates key matching only; it does not change the iPhone's hardware trust root.
 
 Firmware signing status changes. Record exact build numbers and dated primary sources for all claims. This independent project is not affiliated with Apple. Never commit blobs, ECIDs, APNonces, backups or other personal device data.
