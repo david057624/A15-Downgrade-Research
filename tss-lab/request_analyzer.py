@@ -6,6 +6,7 @@ import argparse
 import json
 import plistlib
 from pathlib import Path
+import re
 from urllib.parse import parse_qs
 
 
@@ -27,15 +28,22 @@ def decode_payload(raw: bytes) -> dict:
     candidates = [raw]
 
     try:
+        form_text = raw.decode("ascii", errors="strict")
+        if re.search(r"%(?![0-9A-Fa-f]{2})", form_text):
+            raise ValueError("Malformed percent-escape in form body")
         form = parse_qs(
-            raw.decode("ascii", errors="strict"),
+            form_text,
             keep_blank_values=True,
             encoding="latin-1",
             errors="strict",
+            max_num_fields=256,
         )
         for key in ("REQUEST_STRING", "request", "plist"):
-            if key in form:
-                candidates.insert(0, form[key][0].encode("latin-1"))
+            values = form.get(key, [])
+            if len(values) > 1:
+                raise ValueError(f"Multiple {key} parameters are ambiguous")
+            if values:
+                candidates.insert(0, values[0].encode("latin-1"))
     except (UnicodeDecodeError, UnicodeEncodeError):
         pass
 
@@ -125,15 +133,18 @@ def compare(request: dict, blob: dict) -> list[dict[str, str]]:
 
     checks = []
 
-    for key, label in (
-        ("apecid", "ECID"),
-        ("apnonce", "APNonce"),
-    ):
-        if key not in req or key not in saved:
+    comparisons = (
+        (("apecid",), "ECID"),
+        (("apnonce", "ap,nonce"), "APNonce"),
+    )
+    for aliases, label in comparisons:
+        req_values = [value for key in aliases for value in req.get(key, [])]
+        saved_values = [value for key in aliases for value in saved.get(key, [])]
+        if not req_values or not saved_values:
             result = "UNKNOWN_MISSING_FIELD"
-        elif len(set(req[key])) > 1 or len(set(saved[key])) > 1:
+        elif len(set(req_values)) > 1 or len(set(saved_values)) > 1:
             result = "AMBIGUOUS_DUPLICATE_VALUES"
-        elif req[key][0] == saved[key][0]:
+        elif req_values[0] == saved_values[0]:
             result = "MATCH"
         else:
             result = "MISMATCH"
