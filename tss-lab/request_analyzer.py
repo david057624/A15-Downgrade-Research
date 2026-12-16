@@ -28,8 +28,10 @@ def decode_payload(raw: bytes) -> dict:
 
     try:
         form = parse_qs(
-            raw.decode("utf-8", errors="strict"),
+            raw.decode("ascii", errors="strict"),
             keep_blank_values=True,
+            encoding="latin-1",
+            errors="strict",
         )
         for key in ("REQUEST_STRING", "request", "plist"):
             if key in form:
@@ -129,7 +131,9 @@ def compare(request: dict, blob: dict) -> list[dict[str, str]]:
     ):
         if key not in req or key not in saved:
             result = "UNKNOWN_MISSING_FIELD"
-        elif set(req[key]) & set(saved[key]):
+        elif len(set(req[key])) > 1 or len(set(saved[key])) > 1:
+            result = "AMBIGUOUS_DUPLICATE_VALUES"
+        elif req[key][0] == saved[key][0]:
             result = "MATCH"
         else:
             result = "MISMATCH"
