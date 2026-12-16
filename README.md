@@ -21,7 +21,7 @@ Research into restore feasibility for Apple A15 devices, initially iPhone 13 min
 - [Research log](docs/RESEARCH.md)
 - [Safety rules](SAFETY.md)
 - [Read-only SHSH2 inspector](tools/shsh_inspect.py)
-- [Local TSS protocol lab](tss-lab/README.md)
+- [Local TSS protocol lab](tss-lab/README.md)\n- [Offline TSS request / SHSH2 analyzer](tss-lab/request_analyzer.py)\n- [Analyzer tests](tests/test_request_analyzer.py)
 - [A15 trust-chain research](docs/TRUST-CHAIN.md)
 
 ## Run the inspector
