@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Local-only TSS protocol lab. This is NOT Apple's TSS and cannot sign firmware.
+"""Local-only TSS protocol lab.
 
-The server binds exclusively to 127.0.0.1, accepts test requests, parses plist
-payloads where possible, redacts sensitive identifiers, and returns an
-explicitly non-authoritative lab response. It does not proxy Apple, redirect
-devices, or create restore tickets.
+Accepts and safely summarises TSS-shaped requests for protocol research. It is
+NOT Apple's TSS, does not proxy Apple, and cannot create Apple's cryptographic
+restore authorisation or personalised tickets. It binds only to 127.0.0.1 and
+always returns an explicitly non-authoritative response. Never use it as a
+restore endpoint for a real device.
 """
 from __future__ import annotations
 
@@ -12,51 +13,100 @@ import argparse
 import json
 import plistlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 HOST = "127.0.0.1"
-SENSITIVE = {"ecid", "apnonce", "nonce", "generator", "serialnumber", "serial", "udid"}
+MAX_BODY = 2_000_000
+SENSITIVE = {
+    "ecid", "apecid", "apnonce", "nonce", "generator",
+    "serialnumber", "serial", "udid", "uniquechipid",
+}
+
 
 def scrub(value, key=""):
+    """Return a JSON-safe structure with device identifiers redacted."""
     if key.lower() in SENSITIVE:
         return "<redacted>"
     if isinstance(value, dict):
         return {str(k): scrub(v, str(k)) for k, v in value.items()}
-    if isinstance(value, list):
+    if isinstance(value, (list, tuple)):
         return [scrub(v) for v in value]
     if isinstance(value, bytes):
         return f"<{len(value)} bytes>"
-    return value
+    if isinstance(value, (str, int, float, bool)) or value is None:
+        return value
+    return f"<{type(value).__name__}>"
+
+
+def _decode_plist_or_json(raw: bytes):
+    try:
+        return plistlib.loads(raw), "plist"
+    except (plistlib.InvalidFileException, ValueError, TypeError):
+        pass
+    try:
+        return json.loads(raw.decode("utf-8")), "json"
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return None, None
+
 
 def describe_payload(raw: bytes) -> dict:
+    """Parse plist, JSON, or URL-encoded REQUEST_STRING form bodies.
+
+    Raw bodies and opaque previews are never logged because they may contain
+    ECIDs, nonces, serials, or other identifying material.
+    """
+    obj, fmt = _decode_plist_or_json(raw)
+    if fmt:
+        return {"format": fmt, "payload": scrub(obj)}
+
     try:
-        obj = plistlib.loads(raw)
-        if isinstance(obj, dict):
-            return {"format": "plist", "payload": scrub(obj)}
-        return {"format": "plist", "top_level_type": type(obj).__name__}
-    except Exception:
-        try:
-            obj = json.loads(raw.decode("utf-8"))
-            return {"format": "json", "payload": scrub(obj)}
-        except Exception:
-            return {"format": "opaque", "length": len(raw),
-                    "preview": raw[:96].hex()}
+        form = parse_qs(raw.decode("ascii"), keep_blank_values=True)
+    except UnicodeDecodeError:
+        form = {}
+
+    request_values = form.get("REQUEST_STRING") or form.get("request_string")
+    if request_values:
+        inner = request_values[0].encode("latin-1", errors="replace")
+        obj, inner_fmt = _decode_plist_or_json(inner)
+        if inner_fmt:
+            return {
+                "format": "urlencoded-form",
+                "request_string_format": inner_fmt,
+                "payload": scrub(obj),
+            }
+        return {
+            "format": "urlencoded-form",
+            "request_string_format": "unparsed",
+            "request_string_length": len(inner),
+        }
+
+    return {"format": "opaque", "length": len(raw),
+            "note": "body omitted; may contain sensitive identifiers"}
+
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "A15-TSS-Lab/0.1"
+    server_version = "A15-TSS-Lab/0.2"
 
     def send_json(self, status, obj):
-        data = json.dumps(obj, indent=2).encode()
+        data = json.dumps(obj, indent=2).encode("utf-8")
         self.send_response(status)
-        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(data)
 
     def do_GET(self):
         if urlparse(self.path).path == "/health":
-            self.send_json(200, {"status": "running", "mode": "LOCAL_TEST_ONLY",
-                                 "apple_tss": False, "can_sign_firmware": False})
+            self.send_json(200, {
+                "status": "running",
+                "mode": "LOCAL_TEST_ONLY",
+                "protocol_analysis": True,
+                "apple_tss": False,
+                "can_sign_firmware": False,
+                "can_authorize_restore": False,
+                "safe_for_device_restore": False,
+            })
         else:
             self.send_json(404, {"error": "not found"})
 
@@ -64,23 +114,37 @@ class Handler(BaseHTTPRequestHandler):
         if urlparse(self.path).path not in ("/tss", "/"):
             self.send_json(404, {"error": "not found"})
             return
-        length = int(self.headers.get("Content-Length", "0"))
-        if length < 0 or length > 2_000_000:
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            self.send_json(400, {"error": "invalid Content-Length"})
+            return
+        if length < 0:
+            self.send_json(400, {"error": "invalid Content-Length"})
+            return
+        if length > MAX_BODY:
             self.send_json(413, {"error": "payload too large"})
             return
+
         raw = self.rfile.read(length)
-        print(json.dumps({"event": "request", **describe_payload(raw)}), flush=True)
-        # Deliberately not a valid Apple authorization ticket.
+        summary = describe_payload(raw)
+        print(json.dumps({"event": "request", **summary}), flush=True)
         self.send_json(200, {
             "lab": "A15-TSS-Lab",
+            "mode": "ANALYSIS_ONLY",
             "status": "RECEIVED_FOR_ANALYSIS",
             "authorization": None,
             "ticket": None,
-            "message": "TEST ONLY: no Apple signature or restore authorization was generated."
+            "restore_authorized": False,
+            "message": (
+                "Analysis only: no Apple signature or restore authorization "
+                "was generated. Do not use this endpoint for a device restore."
+            ),
         })
 
     def log_message(self, fmt, *args):
         print("http:", fmt % args)
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -90,13 +154,14 @@ def main():
         parser.error("port must be between 1 and 65535")
     server = ThreadingHTTPServer((HOST, args.port), Handler)
     print(f"A15 TSS lab listening at http://{HOST}:{args.port}")
-    print("LOCALHOST ONLY. Not Apple's TSS. Does not sign or authorize restores.")
+    print("LOCALHOST ONLY. ANALYSIS ONLY. NOT VALID FOR DEVICE RESTORES.")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         print("\nStopping.")
     finally:
         server.server_close()
+
 
 if __name__ == "__main__":
     main()
