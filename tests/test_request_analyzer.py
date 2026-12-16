@@ -40,7 +40,8 @@ class AnalyzerTests(unittest.TestCase):
         self.assertEqual(parsed["ApNonce"], nonce)
 
     def test_conflicting_duplicate_identity_values_are_ambiguous(self):
-        req = {"ApECID": [123, 456], "ApNonce": b"\xaa"}
+        req = {"ApECID": 123, "nested": {"ApECID": 456},
+               "ApNonce": b"\xaa"}
         blob = {"ApECID": 123, "ApNonce": b"\xaa"}
         results = {item["field"]: item["result"]
                    for item in analyzer.compare(req, blob)}
