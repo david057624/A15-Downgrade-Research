@@ -48,3 +48,18 @@ py -3 -m unittest discover -s tests -v
 ## Safety boundary
 
 The server binds to `127.0.0.1`, returns test-only responses, and does not proxy or redirect device traffic. The analyzer is offline and read-only. Neither tool creates Apple signatures or restore tickets. The server is **not a restore endpoint** and must not be configured as one for a real iPhone.
+
+
+## Compare a captured request with the target IPSW
+
+The offline request model compares a captured TSS plist with the target IPSW's
+root `BuildManifest.plist`. It reports ProductType support, AP chip/board
+metadata, and component digest matches without printing device nonce or ECID
+values. A possible metadata match is **not** a signing ticket or restore approval.
+
+```powershell
+py -3 tss-lab/request_model.py "C:\\path\\to\\captured-request.plist" "C:\\path\\to\\iPhone14,4_17.3.1_21D61_Restore.ipsw"
+```
+
+The request can also be a URL-encoded TSS form body. This tool is offline and
+does not contact Apple or connect to a device.
