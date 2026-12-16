@@ -42,9 +42,9 @@ def main() -> int:
     print(f"File: {args.blob.name}")
     print("Sensitive ECID/nonce/generator/identifier values are intentionally hidden.")
     found = False
+    safe_keys = {item.casefold() for item in SAFE_KEYS}
     for key, value in walk(data):
         leaf = key.rsplit(".", 1)[-1].casefold()
-        safe_keys = {item.casefold() for item in SAFE_KEYS}
         if leaf in safe_keys and isinstance(value, (str, int, float, bool)):
             print(f"{key}: {value}")
             found = True
