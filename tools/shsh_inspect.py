@@ -6,6 +6,8 @@ import plistlib
 from pathlib import Path
 from typing import Any
 
+MAX_BLOB_BYTES = 16 * 1024 * 1024
+
 SAFE_KEYS = {"ProductType", "ProductVersion", "BuildVersion", "ApChipID",
              "ApBoardID", "UniqueBuildID", "RestoreBehavior"}
 
@@ -26,6 +28,10 @@ def main() -> int:
     if not args.blob.is_file():
         parser.error(f"File not found: {args.blob}")
     try:
+        size = args.blob.stat().st_size
+        if size > MAX_BLOB_BYTES:
+            print(f"Blob exceeds the {MAX_BLOB_BYTES}-byte safety limit.")
+            return 2
         data = plistlib.loads(args.blob.read_bytes())
     except Exception as exc:
         print(f"Could not parse plist: {exc}")
@@ -37,8 +43,9 @@ def main() -> int:
     print("Sensitive ECID/nonce/generator/identifier values are intentionally hidden.")
     found = False
     for key, value in walk(data):
-        leaf = key.rsplit(".", 1)[-1]
-        if leaf in SAFE_KEYS and isinstance(value, (str, int, float, bool)):
+        leaf = key.rsplit(".", 1)[-1].casefold()
+        safe_keys = {item.casefold() for item in SAFE_KEYS}
+        if leaf in safe_keys and isinstance(value, (str, int, float, bool)):
             print(f"{key}: {value}")
             found = True
     if not found:
