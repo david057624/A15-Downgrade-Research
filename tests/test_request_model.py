@@ -74,6 +74,14 @@ class RequestModelTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             module.compare_request_to_manifest(request, manifest)
 
+    def test_oversized_manifest_file_is_rejected(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "BuildManifest.plist"
+            path.write_bytes(b"x" * (module.MAX_MANIFEST_BYTES + 1))
+            with self.assertRaisesRegex(ValueError, "safety size limit"):
+                module.load_manifest(path)
+
 
 if __name__ == "__main__":
     unittest.main()
