@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import json
 import plistlib
+import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -20,12 +21,17 @@ MAX_BODY = 2_000_000
 SENSITIVE = {
     "ecid", "apecid", "apnonce", "nonce", "generator",
     "serialnumber", "serial", "udid", "uniquechipid",
+    "ap,nonce",
 }
+
+
+def _normal_key(key):
+    return str(key).strip().lower().replace("_", "").replace("-", "")
 
 
 def scrub(value, key=""):
     """Return a JSON-safe structure with device identifiers redacted."""
-    if key.lower() in SENSITIVE:
+    if _normal_key(key) in SENSITIVE:
         return "<redacted>"
     if isinstance(value, dict):
         return {str(k): scrub(v, str(k)) for k, v in value.items()}
@@ -60,11 +66,19 @@ def describe_payload(raw: bytes) -> dict:
         return {"format": fmt, "payload": scrub(obj)}
 
     try:
-        form = parse_qs(raw.decode("ascii"), keep_blank_values=True, encoding="latin-1")
+        form_text = raw.decode("ascii")
+        if re.search(r"%(?![0-9A-Fa-f]{2})", form_text):
+            raise ValueError("Malformed percent-escape in form body")
+        form = parse_qs(
+            form_text, keep_blank_values=True, encoding="latin-1",
+            max_num_fields=256,
+        )
     except UnicodeDecodeError:
         form = {}
 
     request_values = form.get("REQUEST_STRING") or form.get("request_string")
+    if len(request_values or []) > 1:
+        raise ValueError("Multiple REQUEST_STRING parameters are ambiguous")
     if request_values:
         inner = request_values[0].encode("latin-1", errors="replace")
         obj, inner_fmt = _decode_plist_or_json(inner)
@@ -127,7 +141,14 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         raw = self.rfile.read(length)
-        summary = describe_payload(raw)
+        if len(raw) != length:
+            self.send_json(400, {"error": "incomplete request body"})
+            return
+        try:
+            summary = describe_payload(raw)
+        except ValueError as exc:
+            self.send_json(400, {"error": str(exc)})
+            return
         print(json.dumps({"event": "request", **summary}), flush=True)
         self.send_json(200, {
             "lab": "A15-TSS-Lab",
@@ -143,7 +164,14 @@ class Handler(BaseHTTPRequestHandler):
         })
 
     def log_message(self, fmt, *args):
-        print("http:", fmt % args)
+        # Never log the raw request target: query strings may contain identifiers.
+        request_line = args[0] if args else ""
+        parts = request_line.split()
+        if len(parts) >= 2:
+            safe_line = f"{parts[0]} {urlparse(parts[1]).path} {parts[2] if len(parts) > 2 else ''}".strip()
+            print("http:", safe_line)
+        else:
+            print("http: request")
 
 
 def main():
