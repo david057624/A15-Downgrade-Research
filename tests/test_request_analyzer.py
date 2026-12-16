@@ -48,6 +48,31 @@ class AnalyzerTests(unittest.TestCase):
         self.assertEqual(results["ECID"], "AMBIGUOUS_DUPLICATE_VALUES")
         self.assertEqual(results["APNonce"], "MATCH")
 
+    def test_alternate_nonce_key_is_compared(self):
+        req = {"ApECID": 123, "Ap,Nonce": b"\xaa"}
+        blob = {"ApECID": 123, "ApNonce": b"\xaa"}
+        results = {item["field"]: item["result"]
+                   for item in analyzer.compare(req, blob)}
+        self.assertEqual(results["APNonce"], "MATCH")
+
+    def test_conflicting_nonce_aliases_are_ambiguous(self):
+        req = {"ApECID": 123, "ApNonce": b"\xaa",
+               "Ap,Nonce": b"\xbb"}
+        blob = {"ApECID": 123, "ApNonce": b"\xaa"}
+        results = {item["field"]: item["result"]
+                   for item in analyzer.compare(req, blob)}
+        self.assertEqual(results["APNonce"], "AMBIGUOUS_DUPLICATE_VALUES")
+
+    def test_duplicate_request_string_parameters_are_rejected(self):
+        inner = quote_from_bytes(plistlib.dumps({"ApECID": 1}))
+        body = ("REQUEST_STRING=" + inner + "&REQUEST_STRING=" + inner).encode("ascii")
+        with self.assertRaises(ValueError):
+            analyzer.decode_payload(body)
+
+    def test_malformed_percent_escape_is_rejected(self):
+        with self.assertRaises(ValueError):
+            analyzer.decode_payload(b"REQUEST_STRING=%GG")
+
 
 if __name__ == "__main__":
     unittest.main()
