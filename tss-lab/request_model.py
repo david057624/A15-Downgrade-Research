@@ -36,11 +36,16 @@ def _norm(value: Any) -> str | None:
 
 
 def _get(mapping: dict, *names):
+    """Get a normalized key, refusing conflicting spelling aliases."""
     wanted = {n.lower().replace("_", "").replace("-", "") for n in names}
-    for key, value in mapping.items():
-        if str(key).lower().replace("_", "").replace("-", "") in wanted:
-            return value
-    return None
+    matches = [value for key, value in mapping.items()
+               if str(key).lower().replace("_", "").replace("-", "") in wanted]
+    if not matches:
+        return None
+    normalized = [_norm(value) for value in matches]
+    if len(set(normalized)) > 1:
+        raise ValueError(f"Conflicting aliases for field: {', '.join(names)}")
+    return matches[0]
 
 
 def _digest_map(container: Any) -> dict[str, str]:
@@ -57,7 +62,9 @@ def _digest_map(container: Any) -> dict[str, str]:
     return result
 
 
-def _identity_report(request: dict, identity: dict, index: int) -> dict:
+def _identity_report(request: dict, identity: dict, index: int,
+                     product_supported: bool | None,
+                     build_version_matches: bool | None) -> dict:
     info = identity.get("Info", {})
     info = info if isinstance(info, dict) else {}
     request_chip = _norm(_get(request, "ApChipID"))
@@ -97,6 +104,8 @@ def _identity_report(request: dict, identity: dict, index: int) -> dict:
         "component_digest_checks": component_checks,
         "component_digest_match_count": digest_matches,
         "candidate_status": (
+            "PRODUCT_TYPE_UNSUPPORTED" if product_supported is False else
+            "BUILD_VERSION_MISMATCH" if build_version_matches is False else
             "HARDWARE_MISMATCH" if hard_mismatch else
             "COMPONENT_DIGEST_MISMATCH" if digest_mismatches else
             "POSSIBLE_METADATA_MATCH" if known and digest_matches else
@@ -115,16 +124,25 @@ def compare_request_to_manifest(request: dict, manifest: dict) -> dict:
     identities = manifest.get("BuildIdentities", [])
     if not isinstance(identities, list):
         identities = []
+    request_build = _norm(_get(request, "BuildVersion"))
+    manifest_build = _norm(manifest.get("ProductBuildVersion"))
+    build_version_matches = (
+        request_build == manifest_build
+        if request_build is not None and manifest_build is not None
+        else None
+    )
     rows = [
-        _identity_report(request, identity, index)
+        _identity_report(request, identity, index, product_supported,
+                         build_version_matches)
         for index, identity in enumerate(identities) if isinstance(identity, dict)
     ]
     return {
         "request_product_type": product_type,
         "manifest_product_version": _norm(manifest.get("ProductVersion")),
-        "manifest_build_version": _norm(manifest.get("ProductBuildVersion")),
+        "manifest_build_version": manifest_build,
         "product_type_supported": product_supported,
-        "request_build_version": _norm(_get(request, "BuildVersion")),
+        "request_build_version": request_build,
+        "build_version_matches": build_version_matches,
         "identity_candidates": rows,
         "interpretation": (
             "Metadata comparison only. A possible match does not establish signing, "
