@@ -12,6 +12,8 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
+MAX_MANIFEST_BYTES = 16 * 1024 * 1024
+
 from request_analyzer import decode_payload
 
 
@@ -158,8 +160,15 @@ def load_manifest(path: Path) -> dict:
                        if Path(n).name.lower() == "buildmanifest.plist" and "/" not in n]
             if len(matches) != 1:
                 raise ValueError("Expected exactly one root BuildManifest.plist in IPSW")
+            info = archive.getinfo(matches[0])
+            if info.file_size > MAX_MANIFEST_BYTES:
+                raise ValueError("BuildManifest.plist exceeds the safety size limit")
             raw = archive.read(matches[0])
+            if len(raw) != info.file_size:
+                raise ValueError("BuildManifest size did not match ZIP metadata")
     else:
+        if path.stat().st_size > MAX_MANIFEST_BYTES:
+            raise ValueError("BuildManifest.plist exceeds the safety size limit")
         raw = path.read_bytes()
     value = plistlib.loads(raw)
     if not isinstance(value, dict):
