@@ -7,11 +7,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import plistlib
 import sys
 import zipfile
 from pathlib import PurePosixPath
 from typing import Any
+
+MAX_MANIFEST_BYTES = 16 * 1024 * 1024
 
 COMPONENTS = (
     "SEP", "BasebandFirmware", "RestoreRamDisk", "KernelCache", "iBSS",
@@ -36,6 +39,8 @@ def find_manifest(archive: zipfile.ZipFile) -> str:
 def _as_text(value: Any) -> str | None:
     if value is None:
         return None
+    if isinstance(value, bool):
+        return str(value).lower()
     if isinstance(value, bytes):
         return value.hex()
     if isinstance(value, (str, int)):
@@ -77,7 +82,9 @@ def inspect_manifest(data: bytes, product_filter: str | None = None) -> dict[str
 
     product_supported = None
     if product_filter:
-        product_supported = product_filter in products
+        product_supported = product_filter.casefold() in {
+            str(product).casefold() for product in products
+        }
 
     return {
         "product_version": _as_text(manifest.get("ProductVersion")),
@@ -96,13 +103,20 @@ def inspect_ipsw(path: str, product_filter: str | None = None) -> dict[str, Any]
         with zipfile.ZipFile(path, "r") as archive:
             manifest_path = find_manifest(archive)
             info = archive.getinfo(manifest_path)
+            # Bound decompression before reading an archive member.
+            if info.file_size > MAX_MANIFEST_BYTES:
+                raise ValueError(
+                    f"BuildManifest.plist exceeds the {MAX_MANIFEST_BYTES}-byte safety limit."
+                )
             # Read only the manifest member; do not extract the IPSW.
             raw = archive.read(manifest_path)
+            if len(raw) != info.file_size:
+                raise ValueError("BuildManifest size did not match ZIP metadata.")
             report = inspect_manifest(raw, product_filter)
             report["ipsw"] = path
             report["manifest_path"] = manifest_path
             report["manifest_size_bytes"] = info.file_size
-            report["archive_size_bytes"] = __import__("os").path.getsize(path)
+            report["archive_size_bytes"] = os.path.getsize(path)
             return report
     except zipfile.BadZipFile as exc:
         raise ValueError("Input is not a valid ZIP/IPSW archive.") from exc
