@@ -54,6 +54,10 @@ class TssServerParsingTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             server.describe_payload(b"REQUEST_STRING=%Q1")
 
+    def test_multiple_payload_parameter_spellings_are_rejected(self):
+        with self.assertRaises(ValueError):
+            server.describe_payload(b"REQUEST_STRING=one&request_string=two")
+
 
 if __name__ == "__main__":
     unittest.main()
