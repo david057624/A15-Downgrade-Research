@@ -1,64 +1,42 @@
 # A15 TSS Lab
 
-This is a **localhost-only protocol research harness**, not an Apple TSS replacement.
+This is a localhost-only protocol research utility. It is **not** Apple's TSS, does not impersonate Apple's cryptographic authority, and cannot authorise or perform a restore.
 
-## Requirements
+## Run the local test server
 
-- Python 3.10 or newer
-- No third-party packages
-
-## Windows
-
-Open PowerShell in the repository folder:
-
+Windows PowerShell:
 ```powershell
 py -3 tss-lab/server.py
 ```
 
-In another PowerShell window, check it:
-
-```powershell
-Invoke-RestMethod http://127.0.0.1:8765/health
-```
-
-Send a harmless sample request:
-
-```powershell
-'{"ProductType":"iPhone14,4","ProductVersion":"17.3.1","ECID":"example-only"}' | Set-Content -NoNewline sample.json
-curl.exe -X POST http://127.0.0.1:8765/tss -H "Content-Type: application/json" --data-binary "@sample.json"
-```
-
-## Fedora / Linux
-
+Fedora:
 ```bash
 python3 tss-lab/server.py
 ```
 
-In another terminal:
-
-```bash
-curl http://127.0.0.1:8765/health
-curl -X POST http://127.0.0.1:8765/tss \
-  -H 'Content-Type: application/json' \
-  --data '{"ProductType":"iPhone14,4","ProductVersion":"17.3.1","ECID":"example-only"}'
+Health check (in a second terminal):
+```powershell
+Invoke-RestMethod http://127.0.0.1:8765/health
 ```
 
-Stop the server with Ctrl+C.
+## Offline request analyzer
 
-## Trust-chain teaching demo
+Save a captured TSS request body as a file. The analyzer accepts an XML/binary plist or a URL-encoded form containing `REQUEST_STRING`.
 
-```bash
-python tss-lab/trust_demo.py
+```powershell
+py -3 tss-lab/request_analyzer.py .\captured-request.bin
 ```
 
-On Windows use `py -3 tss-lab/trust_demo.py`.
+Optionally compare it with a local SHSH2 plist:
 
-## Important boundaries
+```powershell
+py -3 tss-lab/request_analyzer.py .\captured-request.bin --blob "E:\Iphone 13 Mini Blobs\your-blob.shsh2"
+```
 
-- The server binds only to 127.0.0.1.
-- It does not impersonate Apple to a connected iPhone, alter DNS, install certificates, or intercept device traffic.
-- It parses and logs test requests with common sensitive fields redacted.
-- Its response is deliberately not a valid TSS authorization ticket.
-- The trust demo uses toy HMAC solely to illustrate that a verifier accepts a matching key and rejects a different one. It is not Apple's public-key signing system.
-- Neither component can make an unsigned IPSW install on an iPhone.
-- Never paste real ECIDs, APNonces, serial numbers, SHSH blobs, or device backups into public issues or commits.
+It reports whether ECID and APNonce fields are present and whether their values match. Actual values are never printed. A match is only a preliminary check: it does **not** prove the ticket is valid, that the target build matches, or that SEP/baseband and other restore requirements are compatible.
+
+Keep SHSH2 files private. Do not commit them or captured requests containing device identifiers.
+
+## Safety boundary
+
+The server binds to `127.0.0.1`, returns test-only responses, and does not proxy or redirect device traffic. The analyzer is offline and read-only. Neither tool creates Apple signatures or restore tickets.
