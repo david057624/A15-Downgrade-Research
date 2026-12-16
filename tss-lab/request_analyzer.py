@@ -38,8 +38,12 @@ def decode_payload(raw: bytes) -> dict:
             errors="strict",
             max_num_fields=256,
         )
-        for key in ("REQUEST_STRING", "request", "plist"):
-            values = form.get(key, [])
+        request_keys = [key for key in ("REQUEST_STRING", "request", "plist")
+                        if key in form]
+        if len(request_keys) > 1:
+            raise ValueError("Multiple request payload parameter names are ambiguous")
+        for key in request_keys:
+            values = form[key]
             if len(values) > 1:
                 raise ValueError(f"Multiple {key} parameters are ambiguous")
             if values:
