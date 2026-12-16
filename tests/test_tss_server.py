@@ -40,6 +40,20 @@ class TssServerParsingTests(unittest.TestCase):
         result = server.scrub({"outer": [{"UniqueChipID": "abc"}]})
         self.assertEqual(result["outer"][0]["UniqueChipID"], "<redacted>")
 
+    def test_alternate_nonce_spellings_are_redacted(self):
+        result = server.scrub({"Ap,Nonce": "secret", "ap_nonce": "secret2"})
+        self.assertEqual(result["Ap,Nonce"], "<redacted>")
+        self.assertEqual(result["ap_nonce"], "<redacted>")
+
+    def test_duplicate_form_parameters_are_rejected(self):
+        raw = b"REQUEST_STRING=one&REQUEST_STRING=two"
+        with self.assertRaises(ValueError):
+            server.describe_payload(raw)
+
+    def test_malformed_form_escape_is_rejected(self):
+        with self.assertRaises(ValueError):
+            server.describe_payload(b"REQUEST_STRING=%Q1")
+
 
 if __name__ == "__main__":
     unittest.main()
