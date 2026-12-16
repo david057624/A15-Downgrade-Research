@@ -47,6 +47,33 @@ class RequestModelTests(unittest.TestCase):
         report = module.compare_request_to_manifest({}, {"BuildIdentities": [{"Info": {}, "Manifest": {}}]})
         self.assertEqual(report["identity_candidates"][0]["candidate_status"], "INDETERMINATE")
 
+    def test_unsupported_product_type_blocks_possible_match(self):
+        request = {"ProductType": "iPhone14,4", "ApChipID": 33040,
+                   "ApBoardID": 16, "Manifest": {"iBSS": {"Digest": b"\x01"}}}
+        manifest = {"SupportedProductTypes": ["iPhone14,5"], "BuildIdentities": [{
+            "Info": {"ApChipID": 33040, "ApBoardID": 16},
+            "Manifest": {"iBSS": {"Digest": b"\x01"}}
+        }]}
+        report = module.compare_request_to_manifest(request, manifest)
+        self.assertEqual(report["identity_candidates"][0]["candidate_status"],
+                         "PRODUCT_TYPE_UNSUPPORTED")
+
+    def test_build_version_mismatch_is_reported(self):
+        request = {"BuildVersion": "21D62", "ApChipID": 1, "ApBoardID": 2}
+        manifest = {"ProductBuildVersion": "21D61", "BuildIdentities": [{
+            "Info": {"ApChipID": 1, "ApBoardID": 2}, "Manifest": {}
+        }]}
+        report = module.compare_request_to_manifest(request, manifest)
+        self.assertFalse(report["build_version_matches"])
+        self.assertEqual(report["identity_candidates"][0]["candidate_status"],
+                         "BUILD_VERSION_MISMATCH")
+
+    def test_conflicting_normalized_aliases_fail_closed(self):
+        request = {"ApChipID": 1, "ap_chip_id": 2}
+        manifest = {"BuildIdentities": [{"Info": {}, "Manifest": {}}]}
+        with self.assertRaises(ValueError):
+            module.compare_request_to_manifest(request, manifest)
+
 
 if __name__ == "__main__":
     unittest.main()
