@@ -60,7 +60,7 @@ def describe_payload(raw: bytes) -> dict:
         return {"format": fmt, "payload": scrub(obj)}
 
     try:
-        form = parse_qs(raw.decode("ascii"), keep_blank_values=True)
+        form = parse_qs(raw.decode("ascii"), keep_blank_values=True, encoding="latin-1")
     except UnicodeDecodeError:
         form = {}
 
