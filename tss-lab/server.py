@@ -76,7 +76,11 @@ def describe_payload(raw: bytes) -> dict:
     except UnicodeDecodeError:
         form = {}
 
-    request_values = form.get("REQUEST_STRING") or form.get("request_string")
+    request_keys = [key for key in ("REQUEST_STRING", "request_string")
+                    if key in form]
+    if len(request_keys) > 1:
+        raise ValueError("Multiple REQUEST_STRING parameter spellings are ambiguous")
+    request_values = form.get(request_keys[0], []) if request_keys else []
     if len(request_values or []) > 1:
         raise ValueError("Multiple REQUEST_STRING parameters are ambiguous")
     if request_values:
