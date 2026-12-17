@@ -40,7 +40,7 @@ def _as_text(value: Any) -> str | None:
     if value is None:
         return None
     if isinstance(value, bool):
-        return str(value).lower()
+        return None
     if isinstance(value, bytes):
         return value.hex()
     if isinstance(value, (str, int)):
