@@ -63,3 +63,19 @@ py -3 tss-lab/request_model.py "C:\\path\\to\\captured-request.plist" "C:\\path\
 
 The request can also be a URL-encoded TSS form body. This tool is offline and
 does not contact Apple or connect to a device.
+
+## Analysis-only response contract
+
+The server uses `response_builder.py` to construct a deterministic response
+for each accepted request. The response includes the detected input format and
+safe length metadata only; it does not echo parsed request fields, device
+identifiers, ticket data, or authorization material.
+
+The machine-readable contract is in
+`schemas/response.schema.json`. The fields `authorization` and `ticket`
+are always null, and `restore_authorized` is always false. This response is
+for local protocol experiments only; it is not an Apple TSS response and must
+never be used to authorize a device restore.
+
+The repository's GitHub Actions workflow compiles the Python modules and runs
+the unit test suite on pushes to `main` and pull requests.
