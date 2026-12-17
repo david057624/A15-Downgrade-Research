@@ -1,9 +1,12 @@
 import importlib.util
+import json
 import plistlib
 import sys
+import threading
 from pathlib import Path
 import unittest
 from urllib.parse import quote_from_bytes
+from urllib.request import Request, urlopen
 
 MODULE_PATH = Path(__file__).parents[1] / "tss-lab" / "server.py"
 sys.path.insert(0, str(MODULE_PATH.parent))
@@ -60,13 +63,29 @@ class TssServerParsingTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             server.describe_payload(b"REQUEST_STRING=one&request_string=two")
 
-    def test_post_response_uses_response_builder(self):
-        summary = server.describe_payload(b"not-a-plist-or-json")
-        response = server.build_analysis_response(summary)
-        self.assertEqual(response["mode"], "ANALYSIS_ONLY")
-        self.assertIsNone(response["ticket"])
-        self.assertFalse(response["restore_authorized"])
-        self.assertEqual(response["analysis"]["input_format"], "opaque")
+    def test_http_post_returns_analysis_only_response(self):
+        httpd = server.ThreadingHTTPServer((server.HOST, 0), server.Handler)
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        try:
+            url = f"http://{server.HOST}:{httpd.server_address[1]}/tss"
+            request = Request(
+                url,
+                data=b"not-a-plist-or-json",
+                headers={"Content-Type": "application/octet-stream"},
+                method="POST",
+            )
+            with urlopen(request, timeout=3) as response:
+                self.assertEqual(response.status, 200)
+                payload = json.loads(response.read().decode("utf-8"))
+            self.assertEqual(payload["mode"], "ANALYSIS_ONLY")
+            self.assertIsNone(payload["ticket"])
+            self.assertFalse(payload["restore_authorized"])
+            self.assertEqual(payload["analysis"]["input_format"], "opaque")
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+            thread.join(timeout=3)
 
 
 if __name__ == "__main__":
