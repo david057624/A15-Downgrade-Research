@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/a15-tss-lab/response.schema.json",
+  "title": "A15 TSS Lab analysis-only response",
+  "description": "A non-authoritative local research response. It never represents Apple signing or restore authorization.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "lab",
+    "schema_version",
+    "mode",
+    "status",
+    "authorization",
+    "ticket",
+    "restore_authorized",
+    "analysis",
+    "message"
+  ],
+  "properties": {
+    "lab": { "const": "A15-TSS-Lab" },
+    "schema_version": { "const": 1 },
+    "mode": { "const": "ANALYSIS_ONLY" },
+    "status": { "const": "RECEIVED_FOR_ANALYSIS" },
+    "authorization": { "type": "null" },
+    "ticket": { "type": "null" },
+    "restore_authorized": { "const": false },
+    "analysis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["input_format", "payload_parsed"],
+      "properties": {
+        "input_format": {
+          "enum": ["plist", "json", "urlencoded-form", "opaque", "unknown"]
+        },
+        "payload_parsed": { "type": "boolean" },
+        "inner_payload_format": {
+          "enum": ["plist", "json", "unparsed", "unknown"]
+        },
+        "opaque_or_inner_payload_length": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "message": { "type": "string", "minLength": 1 }
+  }
+}
