@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.invalid/a15-tss-lab/response.schema.json",
+  "$id": "https://raw.githubusercontent.com/david057624/A15-Downgrade-Research/main/schemas/response.schema.json",
   "title": "A15 TSS Lab analysis-only response",
   "description": "A non-authoritative local research response. It never represents Apple signing or restore authorization.",
   "type": "object",
