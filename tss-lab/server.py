@@ -16,6 +16,8 @@ import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+from response_builder import build_analysis_response
+
 HOST = "127.0.0.1"
 MAX_BODY = 2_000_000
 SENSITIVE = {
@@ -90,6 +92,7 @@ def describe_payload(raw: bytes) -> dict:
             return {
                 "format": "urlencoded-form",
                 "request_string_format": inner_fmt,
+                "request_string_length": len(inner),
                 "payload": scrub(obj),
             }
         return {
@@ -103,7 +106,7 @@ def describe_payload(raw: bytes) -> dict:
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "A15-TSS-Lab/0.2"
+    server_version = "A15-TSS-Lab/0.3"
 
     def send_json(self, status, obj):
         data = json.dumps(obj, indent=2).encode("utf-8")
@@ -154,18 +157,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(400, {"error": str(exc)})
             return
         print(json.dumps({"event": "request", **summary}), flush=True)
-        self.send_json(200, {
-            "lab": "A15-TSS-Lab",
-            "mode": "ANALYSIS_ONLY",
-            "status": "RECEIVED_FOR_ANALYSIS",
-            "authorization": None,
-            "ticket": None,
-            "restore_authorized": False,
-            "message": (
-                "Analysis only: no Apple signature or restore authorization "
-                "was generated. Do not use this endpoint for a device restore."
-            ),
-        })
+        self.send_json(200, build_analysis_response(summary))
 
     def log_message(self, fmt, *args):
         # Never log the raw request target: query strings may contain identifiers.
@@ -190,7 +182,7 @@ def main():
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\nStopping.")
+        print("\\nStopping.")
     finally:
         server.server_close()
 
