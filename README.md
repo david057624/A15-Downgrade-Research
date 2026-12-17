@@ -28,7 +28,7 @@ The local server accepts test data and returns a clearly labeled analysis respon
 
 - Device: iPhone 13 mini / iPhone14,4 / A15.
 - Current version reported by owner: iOS 27.0.
-- Desired historical target: iOS 17.3.1 or earlier.
+- Desired historical target: iOS 17.3.1 or earlier (build 21D61).
 
 Firmware signing status changes. Record exact build numbers and dated primary sources for all claims.
 
@@ -73,6 +73,7 @@ GitHub Actions also compiles the Python files and runs the test suite on pushes 
 - [Restore protocol](docs/RESTORE-PROTOCOL.md)
 - [Feasibility assessment](docs/FEASIBILITY.md)
 - [Research log](docs/RESEARCH.md)
+- [Legacy iOS Kit compatibility review](docs/LEGACY-IOS-KIT-REVIEW.md)
 - [Safety rules](SAFETY.md)
 - [A15 trust-chain research](docs/TRUST-CHAIN.md)
 - [BuildManifest analyser guide](docs/BUILD-MANIFEST.md)
