@@ -182,7 +182,7 @@ def main():
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\\nStopping.")
+        print("\nStopping.")
     finally:
         server.server_close()
 
