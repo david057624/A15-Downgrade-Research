@@ -1,4 +1,5 @@
 import importlib.util
+import plistlib
 import sys
 from pathlib import Path
 import unittest
