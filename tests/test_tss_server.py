@@ -1,10 +1,11 @@
 import importlib.util
-import plistlib
-import unittest
+import sys
 from pathlib import Path
+import unittest
 from urllib.parse import quote_from_bytes
 
 MODULE_PATH = Path(__file__).parents[1] / "tss-lab" / "server.py"
+sys.path.insert(0, str(MODULE_PATH.parent))
 spec = importlib.util.spec_from_file_location("tss_server", MODULE_PATH)
 server = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(server)
@@ -57,6 +58,14 @@ class TssServerParsingTests(unittest.TestCase):
     def test_multiple_payload_parameter_spellings_are_rejected(self):
         with self.assertRaises(ValueError):
             server.describe_payload(b"REQUEST_STRING=one&request_string=two")
+
+    def test_post_response_uses_response_builder(self):
+        summary = server.describe_payload(b"not-a-plist-or-json")
+        response = server.build_analysis_response(summary)
+        self.assertEqual(response["mode"], "ANALYSIS_ONLY")
+        self.assertIsNone(response["ticket"])
+        self.assertFalse(response["restore_authorized"])
+        self.assertEqual(response["analysis"]["input_format"], "opaque")
 
 
 if __name__ == "__main__":
